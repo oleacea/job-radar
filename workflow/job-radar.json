@@ -1,0 +1,503 @@
+{
+  "name": "Job-Radar",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            },
+            {
+              "triggerAtHour": 17
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -720,
+        -112
+      ],
+      "id": "ff4259c7-ccf7-4661-90e5-10ade891750b",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 20,
+        "simple": false,
+        "filters": {
+          "labelIds": [
+            "DEIN_LABEL"
+          ],
+          "readStatus": "unread"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -496,
+        -112
+      ],
+      "id": "05ab5211-5318-417b-8458-f218af05c511",
+      "name": "Get many messages",
+      "webhookId": "72520f2a-8fdb-4c1f-9b6e-3fa9f501f68f",
+      "alwaysOutputData": false,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Bereinigung vor dem KI-Aufruf (Datenminimierung, Art. 5 DSGVO)\n// Eigene Namen selbst eintragen, z. B. ['Vorname', 'Nachname']\nconst EIGENE_NAMEN = ['Vorname', 'Nachname'];\n\nconst m = $input.item.json;\n\n// 1. Text holen: Klartext, sonst HTML umwandeln\nlet t = m.text || '';\nif (!/https?:\\/\\//.test(t) && m.html) {\n  t = m.html\n    .replace(/<(script|style)[\\s\\S]*?<\\/\\1>/gi, ' ')\n    .replace(/<a\\s[^>]*href=\"([^\"]+)\"[^>]*>([\\s\\S]*?)<\\/a>/gi, ' $2 ($1) ')\n    .replace(/<br\\s*\\/?>|<\\/(p|div|tr|li|h\\d)>/gi, '\\n')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');\n}\n\n// 2. Fußbereich abschneiden (Abmeldelinks, Kontohinweise)\nconst fuss = /(diesen job melden|-{5,}|e-mail-einstellungen|abmelden|abbestellen|abmeldung|unsubscribe|du erhältst diese|sie erhalten diese|diese e-mail wurde an|impressum|datenschutzerklärung)/gi;\nlet treffer;\nwhile ((treffer = fuss.exec(t)) !== null) {\n  if (treffer.index > t.length * 0.4) { t = t.slice(0, treffer.index); break; }\n}\n\n// 3. Anrede-Zeilen entfernen\nt = t.replace(/^\\s*(hallo|hi|hey|guten (morgen|tag|abend)|liebe[rs]?|sehr geehrte[rs]?)\\b[^\\n]*$/gim, '');\n\n// 4. Eigene Namen entfernen\nlet betreff = m.subject || '';\nfor (const n of EIGENE_NAMEN) {\n  const re = new RegExp(n.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&'), 'gi');\n  t = t.replace(re, '[Name]');\n  betreff = betreff.replace(re, '[Name]');\n}\n\n// 5. Links durch Platzhalter ersetzen (Tracking-Links bleiben nur in n8n)\nconst links = [];\nt = t.replace(/https?:\\/\\/[^\\s<>()\"\\]]+/g, u => { links.push(u); return `[L${links.length}]`; });\n\n// 6. Mailadressen und Telefonnummern entfernen\nt = t.replace(/[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+/g, '[E-Mail entfernt]');\nt = t.replace(/(?:\\+|00)\\d[\\d\\s\\/().-]{6,}\\d|\\b0\\d{2,5}[\\s\\/-]?\\d[\\d\\s-]{4,}\\d\\b/g, '[Tel. entfernt]');\n\n// 7. Aufräumen und kürzen\nt = t.replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n').trim().slice(0, 15000);\n\nreturn { json: { mailId: m.id, betreff: betreff.slice(0, 200), text: t, links } };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -272,
+        -112
+      ],
+      "id": "9e4b2972-d2b1-4e7f-a6b4-a0abdd6d2898",
+      "name": "Bereinigung"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: 'claude-haiku-5-5',\n  max_tokens: 4000,\n  system: 'Du liest Stellenanzeigen aus bereinigten Job-Alert-Texten aus. Gib nur Stellen zurück, die wirklich im Text stehen, erfinde nichts. Ist ein Titel abgekürzt (...), vervollständige ihn nur, wenn der volle Titel im Text steht. Nenne NIEMALS Personen, Namen von Ansprechpartnern, E-Mail-Adressen oder Telefonnummern, auch nicht in aufgaben oder anforderungen. Für link nimm die Nummer des Platzhalters zur vollständigen Stellenbeschreibung, z. B. L3. Gibt es den nicht, nimm den Link bei „Ich bin interessiert“. Nie Links zu Lebenslauf hochladen, Einstellungen oder Melden. aufgaben: höchstens zwei Sätze. anforderungen: höchstens acht kurze Stichpunkte. Steht keine Stelle im Text, gib eine leere Liste zurück. ansprache: du, wenn die Anzeige die Leser duzt (du, dein, ihr, euch), sonst sie. Im Zweifel sie.',\n  messages: [ { role: 'user', content: $json.text } ],\n  output_config: {\n    effort: 'low',\n    format: {\n      type: 'json_schema',\n      schema: {\n        type: 'object',\n        properties: {\n          stellen: {\n            type: 'array',\n            items: {\n              type: 'object',\n              properties: {\n                titel: { type: 'string' },\n                firma: { type: 'string' },\n                ort: { type: 'string' },\n                remote: { type: 'string', enum: ['ja', 'teilweise', 'nein', 'unklar'] },\n                art: { type: 'string', enum: ['Festanstellung', 'Honorar/Freelance', 'Befristet', 'Ausbildung/Praktikum', 'unklar'] },\n                aufgaben: { type: 'string' },\n                anforderungen: { type: 'array', items: { type: 'string' } },\n                link: { type: 'string' },\n            ansprache: { type: 'string', enum: ['du', 'sie'] }\n              },\n              required: ['titel', 'firma', 'ort', 'remote', 'art', 'aufgaben', 'anforderungen', 'link', 'ansprache'],\n              additionalProperties: false\n            }\n          }\n        },\n        required: ['stellen'],\n        additionalProperties: false\n      }\n    }\n  }\n}) }}",
+        "options": {}
+      },
+      "id": "e7cafdef-116a-4b5f-b54c-24a94a603172",
+      "name": "Claude: Stellen auslesen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -48,
+        0
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": "",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Antwort von Claude lesen, echte Links wieder einsetzen, doppelte Stellen aussortieren\nconst quelle = $('Bereinigung').all();\nconst speicher = $getWorkflowStaticData('global');\nspeicher.keys = speicher.keys || [];\nconst neu = [];\n\n$input.all().forEach((it, i) => {\n  const r = it.json;\n  if (r.stop_reason === 'refusal') return;\n  const block = (r.content || []).find(b => b.type === 'text');\n  if (!block) return;\n  let daten;\n  try { daten = JSON.parse(block.text); } catch (e) { return; }\n  const links = (quelle[i] && quelle[i].json.links) || [];\n  for (const s of daten.stellen || []) {\n    const key = (s.firma + '|' + s.titel).toLowerCase().replace(/\\s+/g, ' ').trim();\n    if (speicher.keys.includes(key) || neu.some(n => n.json.key === key)) continue;\n    const nr = parseInt(String(s.link).replace(/\\D/g, ''), 10);\n    neu.push({ json: { ...s, key, url: links[nr - 1] || '' } });\n  }\n});\n\n// Gesehene Stellen merken (nur im aktiven Betrieb, nicht bei Tests)\nspeicher.keys = [...speicher.keys, ...neu.map(n => n.json.key)].slice(-1000);\nreturn neu;"
+      },
+      "id": "b003e988-a9ea-4a7c-99eb-d3bf15cf5fc7",
+      "name": "Stellen aufbereiten",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "anthropic-beta",
+              "value": "server-side-fallback-2026-07-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: 'claude-sonnet-5-5',\n  max_tokens: 3000,\n  fallbacks: 'default',\n  system: 'Du unterstützt eine Bewerberin bei ihrer Stellensuche. Bewerte, wie gut die Stelle zu ihrem Profil passt (passung 0 bis 100), und begründe das in höchstens zwei Sätzen.\\n\\nPROFIL (nur Fachliches, keine persönlichen Daten):\\n[Eigenes fachliches Profil hier einfügen]\\n\\nBEWERTUNG: [Eigene Bewertungskriterien hier einfügen] Verlangte Abschlüsse oder Zertifikate, die im Profil fehlen, senken die Passung.\\n\\nENTWURF: Lass entwurf und betreff immer leer.',\n  messages: [ { role: 'user', content: 'Stelle:\\n' + JSON.stringify({ titel: $json.titel, firma: $json.firma, ort: $json.ort, remote: $json.remote, art: $json.art, aufgaben: $json.aufgaben, anforderungen: $json.anforderungen }) } ],\n  output_config: {\n    effort: 'medium',\n    format: {\n      type: 'json_schema',\n      schema: {\n        type: 'object',\n        properties: {\n          passung: { type: 'integer' },\n          begruendung: { type: 'string' },\n          betreff: { type: 'string' },\n          entwurf: { type: 'string' }\n        },\n        required: ['passung', 'begruendung', 'betreff', 'entwurf'],\n        additionalProperties: false\n      }\n    }\n  }\n}) }}",
+        "options": {}
+      },
+      "id": "e71a04de-4a61-4207-8097-daab82a711d9",
+      "name": "Claude: Bewerten + Entwurf",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        400,
+        0
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": "",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Bewertung lesen, nur Stellen ab 70 % behalten, die besten 3 auswählen\nconst stellen = $('Stellen aufbereiten').all();\nconst ergebnis = [];\n\n$input.all().forEach((it, i) => {\n  const r = it.json;\n  if (r.stop_reason === 'refusal') return;\n  const block = (r.content || []).find(b => b.type === 'text');\n  if (!block) return;\n  let b;\n  try { b = JSON.parse(block.text); } catch (e) { return; }\n  if (b.passung >= 70) {\n    ergebnis.push({ json: { ...stellen[i].json, ...b } });\n  }\n});\n\nergebnis.sort((a, b) => b.json.passung - a.json.passung);\nreturn ergebnis.slice(0, 3);"
+      },
+      "id": "f52b1160-2f4e-4e91-a8de-bd836c337b0d",
+      "name": "Auswahl (ab 70 %, max. 3)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        624,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "4a67c97b-c94c-4967-a3af-87fcdc6f6cd7",
+      "name": "Schleife",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        832,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "chatId": "DEINE_CHAT_ID",
+        "message": "=Hey, neue passende Stelle für dich 👋\n\n{{ ($json.titel || '').replace(/([_*`\\[])/g, '\\\\$1') }}\n{{ ($json.firma || '').replace(/([_*`\\[])/g, '\\\\$1') }} · {{ ($json.ort || '').replace(/([_*`\\[])/g, '\\\\$1') }}\nRemote: {{ $json.remote }} · {{ $json.art }}\nPassung: {{ $json.passung }} %\nAnsprache: {{ $json.ansprache === 'du' ? 'du' : 'Sie' }}\n\nWarum: {{ ($json.begruendung || '').replace(/([_*`\\[])/g, '\\\\$1') }}\n\nAnzeige: {{ ($json.url || '').replace(/([_*`\\[])/g, '\\\\$1') }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "✅ Entwurf anlegen",
+            "disapproveLabel": "❌ Überspringen"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "resumeAmount": 8
+            }
+          },
+          "appendAttribution": false
+        }
+      },
+      "id": "2fd08dc9-ab91-4c81-adc4-a5655fd8ca93",
+      "name": "Telegram: Freigabe",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1072,
+        -288
+      ],
+      "webhookId": "d0b27812-b7e3-446c-9fa2-718acd3b1613",
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a1000000-0000-4000-8000-0000000000bb",
+              "leftValue": "={{ $json.data.approved }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "69ff0336-be5b-491b-a413-7d55f9e7596a",
+      "name": "Freigegeben?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1280,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "Lebenslauf.pdf",
+          "cachedResultUrl": ""
+        },
+        "options": {}
+      },
+      "id": "8dc7ee43-b4b3-4fa3-8841-9451a1a5672e",
+      "name": "Lebenslauf laden",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1520,
+        -48
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "=Bewerbung als {{ $('Schleife').item.json.titel.replace(/\\s*\\([^)]*\\b[mwd]\\b[^)]*\\)/gi, '').replace(/(\\w)(?::|\\*|_|\\/-?)in\\b/g, '$1in').replace(/(\\w)In\\b/g, '$1in').replace(/(ozent|rainer|eferent|erater|ehrer|itarbeiter|dministrator|usbilder|ursleiter|ntwickler|anager|ezialist|nformatiker)(?!in)\\b/g, '$1in').trim() }}",
+        "message": "={{ $('Schleife').item.json.ansprache === 'du' ? 'Hallo liebes Team' + ($('Schleife').item.json.firma ? ' von ' + $('Schleife').item.json.firma : '') + ',' : 'Sehr geehrte Damen und Herren,' }}\n\n{{ $('Schleife').item.json.ansprache === 'du' ? 'ich habe eure Stellenanzeige als ' : 'mit Freude bewerbe ich mich auf Ihre ausgeschriebene Stelle als ' }}{{ $('Schleife').item.json.titel.replace(/\\s*\\([^)]*\\b[mwd]\\b[^)]*\\)/gi, '').replace(/(\\w)(?::|\\*|_|\\/-?)in\\b/g, '$1in').replace(/(\\w)In\\b/g, '$1in').replace(/(ozent|rainer|eferent|erater|ehrer|itarbeiter|dministrator|usbilder|ursleiter|ntwickler|anager|ezialist|nformatiker)(?!in)\\b/g, '$1in').trim() }}{{ $('Schleife').item.json.ansprache === 'du' ? ' mit Freude gelesen und bewerbe mich gerne.' : '.' }}\n{{ $('Schleife').item.json.ansprache === 'du' ? 'Anbei findet ihr meine Bewerbungsunterlagen. Bei Fragen zu mir ruft gerne durch.' : 'Anbei finden Sie meine Bewerbungsunterlagen. Bei weiteren Fragen zu mir, rufen Sie gerne durch.' }}\nIch freue mich, wenn wir ins Gespräch kommen!\n\n{{ $('Schleife').item.json.ansprache === 'du' ? 'Viele Grüße' : 'Freundliche Grüße' }}\nDEIN NAME",
+        "options": {
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "data"
+              }
+            ]
+          }
+        }
+      },
+      "id": "7795ae65-f438-44f9-a5a3-ca22c0d3a252",
+      "name": "Gmail-Entwurf anlegen",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1744,
+        48
+      ],
+      "webhookId": "d8cff3ef-62e6-464a-9290-84ebc5476514",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "markAsRead",
+        "messageId": "={{ $json.mailId }}"
+      },
+      "id": "763a2518-2543-49dd-a51c-992d7e6b3c33",
+      "name": "Als gelesen markieren",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        -48,
+        -192
+      ],
+      "webhookId": "8283c712-689b-4600-b345-b5d127d067a9",
+      "alwaysOutputData": false,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get many messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many messages": {
+      "main": [
+        [
+          {
+            "node": "Bereinigung",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: Stellen auslesen": {
+      "main": [
+        [
+          {
+            "node": "Stellen aufbereiten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stellen aufbereiten": {
+      "main": [
+        [
+          {
+            "node": "Claude: Bewerten + Entwurf",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: Bewerten + Entwurf": {
+      "main": [
+        [
+          {
+            "node": "Auswahl (ab 70 %, max. 3)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auswahl (ab 70 %, max. 3)": {
+      "main": [
+        [
+          {
+            "node": "Schleife",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schleife": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Telegram: Freigabe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: Freigabe": {
+      "main": [
+        [
+          {
+            "node": "Freigegeben?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Freigegeben?": {
+      "main": [
+        [
+          {
+            "node": "Lebenslauf laden",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Schleife",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lebenslauf laden": {
+      "main": [
+        [
+          {
+            "node": "Gmail-Entwurf anlegen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail-Entwurf anlegen": {
+      "main": [
+        [
+          {
+            "node": "Schleife",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bereinigung": {
+      "main": [
+        [
+          {
+            "node": "Claude: Stellen auslesen",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Als gelesen markieren",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  },
+  "versionId": "",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": ""
+  },
+  "nodeGroups": [],
+  "id": "",
+  "tags": []
+}
