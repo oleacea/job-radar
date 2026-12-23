@@ -26,12 +26,15 @@ flowchart LR
     D --> E[Claude Sonnet<br>Passung bewerten]
     E --> F[Telegram<br>Freigabe per Klick]
     F --> G[Gmail-Entwurf<br>Vorlage + Lebenslauf]
-    style D fill:#cfe3d4,stroke:#5f7f66
-    style E fill:#cfe3d4,stroke:#5f7f66
-    style F fill:#5f7f66,color:#fff,stroke:#5f7f66
+    classDef normal fill:#f3f4f6,stroke:#9ca3af,color:#1f2937
+    classDef ki fill:#cfe3d4,stroke:#5f7f66,color:#1f2937
+    classDef mensch fill:#5f7f66,stroke:#5f7f66,color:#ffffff
+    class A,B,C,G normal
+    class D,E ki
+    class F mensch
 ```
 
-Hellgrün: KI-Schritt · Dunkelgrün: menschliche Entscheidung (Human in the Loop)
+Hellgrün: KI-Schritt, Dunkelgrün: menschliche Entscheidung (Human in the Loop)
 
 1. **Schedule Trigger:** startet den Workflow täglich um 8 und 17 Uhr.
 2. **Gmail:** liest ungelesene Job-Alerts aus einem separaten Postfach für die Jobsuche.
