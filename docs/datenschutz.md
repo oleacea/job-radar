@@ -1,7 +1,7 @@
 # Job-Radar – Datenschutz-Notiz
 
 Bewerbungs-Workflow mit n8n und Claude API (Human-in-the-Loop)
-Stand: 21.12.2026 · Status: in Betrieb (Version 1.0)
+Stand: 23.12.2026, Status: in Betrieb (Version 1.2)
 
 ## 1. Zweck
 
