@@ -2,7 +2,9 @@
 
 **Bewerbungs-Workflow mit n8n und Claude: Eine KI sortiert Job-Alerts vor, die Entscheidung bleibt beim Menschen (Human in the Loop).**
 
-<!-- Screenshot: ![Workflow in n8n](screenshots/workflow.png) -->
+![Workflow in n8n](screenshots/workflow.png)
+
+*Echter Durchlauf in n8n: 8 Job-Alerts gelesen, 37 Stellen ausgelesen und bewertet, 1 Stelle ab 70 % zur Freigabe per Telegram.*
 
 ## Auf einen Blick
 
@@ -42,7 +44,7 @@ Hellgrün: KI-Schritt, Dunkelgrün: menschliche Entscheidung (Human in the Loop)
 4. **Claude Haiku:** extrahiert die Stellen strukturiert: Titel, Firma, Ort, Remote, Aufgaben, Anforderungen. Außerdem erkennt Haiku, ob die Anzeige duzt oder siezt.
 5. **Code-Node:** setzt die Links wieder ein und filtert bereits bewertete Stellen heraus.
 6. **Claude Sonnet:** bewertet die Passung zum Profil in Prozent mit Begründung. Nur Stellen ab 70 % gehen weiter, pro Lauf höchstens drei.
-7. **Telegram:** zeigt jede Stelle mit Passung, Begründung und Ansprache (du/Sie). Der Workflow wartet auf meine Entscheidung: „Entwurf anlegen“ oder „Überspringen“.
+7. **Telegram:** zeigt jede Stelle mit Passung, Begründung und Ansprache (du/Sie). Der Workflow wartet auf meine Entscheidung: „Entwurf anlegen“ oder „Überspringen“. Ohne Antwort verfällt die Anfrage nach 8 Stunden.
 8. **Gmail:** legt nach Freigabe einen Entwurf aus einer festen Textvorlage an, in du- oder Sie-Form passend zur Anzeige, mit Lebenslauf im Anhang. Der Versand erfolgt manuell.
 
 ## Komponenten
@@ -81,6 +83,8 @@ Datenflüsse, Speicherdauer und Schutzmaßnahmen sind zusätzlich in einer [Date
 - Im Fußbereich der Mails standen Links mit Kennungen meines Kontos. Die Bereinigung schneidet diesen Bereich jetzt vor dem KI-Aufruf ab.
 - Version 1.2: Das Anschreiben kommt nicht mehr von der KI, sondern aus einer eigenen Vorlage. So bleibt der Text persönlich, und die KI liefert nur die Entscheidung du oder Sie.
 - Sonderzeichen wie Gendersternchen in Stellentiteln brachen die Formatierung in Telegram. Sie werden jetzt vor dem Senden maskiert.
+- Version 1.3: Im Betrieb brach ein Lauf mit einer Fehlermeldung ab. Seitdem wiederholen alle Aufrufe an Gmail, Drive und Claude einen Fehler automatisch bis zu dreimal. Eine einzelne fehlerhafte Mail stoppt nicht mehr den ganzen Lauf, und leere Mails werden abgefangen.
+- Eine Automatisierung braucht eine Fehlerbehandlung: Externe Dienste sind nicht immer erreichbar.
 - Ein Prompt allein reicht für Automatisierung nicht. Erst das feste Antwortformat macht die Ergebnisse zuverlässig weiterverarbeitbar.
 - Die Modellwahl nach Aufgabe senkt die Kosten, ohne an Qualität zu verlieren.
 - Datenschutz lässt sich mit wenig Aufwand umsetzen, wenn er von Anfang an Teil der Architektur ist.
