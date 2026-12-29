@@ -1,7 +1,7 @@
 # Job-Radar – Datenschutz-Notiz
 
 Bewerbungs-Workflow mit n8n und Claude API (Human-in-the-Loop)
-Stand: 23.12.2026, Status: in Betrieb (Version 1.2)
+Stand: 29.12.2026, Status: in Betrieb (Version 1.3)
 
 ## 1. Zweck
 
@@ -53,7 +53,8 @@ Der Bereinigungs-Baustein läuft in n8n, bevor irgendetwas an Claude geht:
 - **Zugangsdaten:** API-Schlüssel, Bot-Token und Passwörter liegen nur im Passwort-Manager und in den verschlüsselten Credentials von n8n. Nie in Dateien, Chats oder Screenshots.
 - **Konten:** 2-Faktor-Authentifizierung für n8n.
 - **Least Privilege:** Jede Zugangsberechtigung ist auf die nötige Domain beschränkt (googleapis.com, api.telegram.org, api.anthropic.com).
-- **Versionierung:** Der Workflow ist als Version 1.0 veröffentlicht; Änderungen bekommen eine neue Versionsnummer.
+- **Versionierung:** Jede Änderung am Workflow bekommt eine neue Versionsnummer, aktuell Version 1.3.
+- **Ausfallsicherheit:** Aufrufe an Gmail, Drive und Claude werden bei einem Fehler automatisch bis zu dreimal wiederholt. Fehlgeschlagene Läufe werden zur Analyse gespeichert.
 - **Begrenzte Laufzeit:** Der Claude-API-Schlüssel läuft nach 90 Tagen ab. Das Guthaben ist auf 5 $ begrenzt, ohne automatisches Aufladen.
 - **Mensch entscheidet:** Ohne meinen Klick entsteht nicht einmal ein Entwurf, und versendet wird nur von mir selbst. Pro Durchlauf kommen höchstens 3 Vorschläge.
 - **Festes Antwortformat:** Beide Claude-Aufrufe nutzen ein JSON-Schema. Es gibt kein Feld für Personen oder Kontaktdaten.
